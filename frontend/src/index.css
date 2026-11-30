@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #f8fafc;
+  min-height: 100vh;
+}
+
+/* Citations and long answers must wrap on narrow screens instead of forcing horizontal scroll. */
+.prose-answer {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

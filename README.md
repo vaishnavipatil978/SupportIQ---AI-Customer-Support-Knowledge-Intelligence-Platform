@@ -4,9 +4,6 @@ SupportIQ is a backend platform that turns a company's own documentation (PDFs, 
 
 The project is built as a production-style service rather than a demo: asynchronous FastAPI, PostgreSQL with pgvector for storage and vector search, Redis for caching and rate limiting, background workers for document ingestion, Server-Sent Events for streaming, and a pluggable LLM and embedding layer so the model provider can be switched through configuration.
 
-> **Project status:** this is an actively developed portfolio project. The table in [Implementation status](#implementation-status) separates what is implemented and tested today from what is designed and planned. Sections describing planned components are labelled as such.
-
----
 
 ## Table of contents
 
@@ -66,30 +63,34 @@ SupportIQ addresses this by:
 
 ## Implementation status
 
+Verification key: **verified** means the behaviour is covered by tests that run in this repository. **Written, not run here** means the code is complete but the development environment could not run it (for example Docker or Node.js dependencies). Those parts need a first run before they are relied on.
+
 | Component | Status | Notes |
 |---|---|---|
-| FastAPI application factory | **Implemented** | `create_app()` accepts explicit settings, which keeps tests independent of the environment |
-| Configuration | **Implemented** | `pydantic-settings`, environment-only, secrets required at startup |
-| Structured JSON logging | **Implemented** | Request and user correlation via `contextvars` |
-| Request IDs | **Implemented** | Validated inbound `X-Request-ID` or generated UUID, echoed on every response |
-| Centralised error envelope | **Implemented** | Stable error codes; no stack traces in responses |
-| CORS | **Implemented** | Explicit origin allow-list |
-| Access log and Prometheus metrics | **Implemented** | Low-cardinality route labels, latency histogram, error counter |
-| Health endpoint | **Implemented** | `GET /health` |
-| Automated tests | **Implemented** | 21 tests across configuration, platform behaviour, error handling, CORS, logging |
-| PostgreSQL models and Alembic migrations | Planned | Schema is designed (see [Database design](#database-design)) |
-| Authentication (JWT, refresh, RBAC) | Planned | |
-| Knowledge base and document APIs | Planned | |
-| Ingestion worker (Celery) | Planned | |
-| Embeddings and pgvector retrieval | Planned | |
-| RAG pipeline and LLM provider abstraction | Planned | OpenAI-compatible, Gemini and OpenRouter adapters |
-| Streaming chat (SSE) | Planned | |
-| Conversation memory, feedback, escalation | Planned | |
-| Redis response cache and rate limiting | Planned | |
-| Analytics endpoints | Planned | |
-| React frontend (customer and admin) | Planned | |
-| Dockerfiles and docker compose | Planned | |
-| Seed data for a demo company | Planned | |
+| FastAPI application factory | **Verified** | `create_app()` accepts explicit settings, which keeps tests independent of the environment |
+| Configuration | **Verified** | Environment-only settings; secrets required at startup; schema/config consistency checked at startup |
+| Structured JSON logging | **Verified** | Request and user correlation via `contextvars` |
+| Request IDs, error envelope, CORS, metrics | **Verified** | Stable error codes; low-cardinality route labels |
+| PostgreSQL models and Alembic migrations | **Verified** | `alembic check` reports no drift; migrations reverse cleanly |
+| Authentication and RBAC | **Verified** | Argon2id, rotating refresh tokens with reuse detection, lockout, roles, audit trail |
+| Knowledge bases and document APIs | **Verified** | CRUD, role rules, upload validation, URL ingestion with SSRF guard, status polling |
+| Document loaders and chunking | **Verified** | PDF, DOCX, TXT, Markdown, HTML; heading- and page-aware chunks with metadata |
+| Ingestion pipeline | **Verified** (inline mode and Celery task wiring); **written, not run** (live broker) | Celery task registration, delivery settings and job execution are tested in synchronous mode; no Redis broker has been run |
+| Embeddings | **Verified** (wire formats, batching, dimension checks) | Real provider calls are not made in tests |
+| pgvector chunk store and HNSW index | **Written; verified only when pgvector is installed** | Tests skip with a reason when the extension is absent |
+| Retrieval, reranking, context budget | **Verified** | Vector store interface; the in-memory store is used in most tests |
+| Prompt-injection defence | **Verified** | Channel separation, delimiter neutralisation, screening of retrieved chunks before prompting |
+| Grounding and confidence | **Verified** | Evidence-based HIGH / MEDIUM / LOW; citations only from retrieved sources |
+| Streaming chat (SSE) | **Verified** | Ordered events, persistence, partial answers stored on disconnect |
+| Conversation memory | **Verified** | History window, follow-up query expansion, ownership checks |
+| Feedback and escalation | **Verified** | One rating per user per answer; tickets with summary, transitions and assignment rules |
+| Redis answer cache | **Verified** (in-process Redis-compatible store) | Keyed on knowledge-base version; degrades gracefully if Redis is down |
+| Rate limiting | **Verified** (in-process Redis-compatible store) | Per IP on auth endpoints, per user on chat; fails closed when the store is unreachable |
+| Analytics | **Verified** | Overview, cost by model, top questions, most-cited documents |
+| Demo seed data | **Verified** | Seven ShopSphere documents; loading is idempotent |
+| React frontend | **Written, not built here** | Dependencies were not installed in this environment, so `tsc` and `vite build` have not run |
+| Dockerfiles and docker compose | **Written, not run here** | Docker is not available in the development environment |
+| Pinned URL fetching | **Verified** | Connections go to the validated address; redirect hops are re-validated and pinned |
 
 ---
 
@@ -170,7 +171,7 @@ Full component breakdown, ER diagram and endpoint list: [`docs/ARCHITECTURE.md`]
 | Observability | Structured JSON logs, Prometheus client | Standard formats, OpenTelemetry-ready module boundary |
 | Testing | pytest, pytest-asyncio, httpx `ASGITransport` | Exercises the real ASGI app without a network server |
 | Lint | Ruff | Single fast tool for linting |
-| Frontend (planned) | React, Vite, TypeScript, Tailwind CSS, React Query | Modern SaaS-style UI |
+| Frontend | React, Vite, TypeScript, Tailwind CSS, React Query | Customer chat and admin console |
 
 ---
 
@@ -180,18 +181,18 @@ Full component breakdown, ER diagram and endpoint list: [`docs/ARCHITECTURE.md`]
 SupportIQ/
 ├── backend/
 │   ├── app/
-│   │   ├── api/              # HTTP routers (health today; v1 routers planned)
+│   │   ├── api/              # HTTP routers (health and v1 routers)
 │   │   ├── core/             # settings, logging, exceptions, metrics
 │   │   ├── middleware/       # request context (pure ASGI), central error handlers
-│   │   ├── models/           # SQLAlchemy ORM models              (planned)
-│   │   ├── schemas/          # Pydantic request/response models   (planned)
-│   │   ├── repositories/     # data access                        (planned)
-│   │   ├── services/         # use cases                          (planned)
-│   │   ├── rag/              # loader, splitter, retriever, prompts, citations (planned)
-│   │   ├── llm/              # LLMProvider + adapters             (planned)
-│   │   ├── embeddings/       # EmbeddingProvider + batching       (planned)
-│   │   ├── workers/          # Celery tasks                       (planned)
-│   │   ├── db/               # engine, session factory            (planned)
+│   │   ├── models/           # SQLAlchemy ORM models
+│   │   ├── schemas/          # Pydantic request/response models
+│   │   ├── repositories/     # data access
+│   │   ├── services/         # use cases
+│   │   ├── rag/              # loader, splitter, retriever, prompts, citations
+│   │   ├── llm/              # LLMProvider + adapters
+│   │   ├── embeddings/       # EmbeddingProvider + batching
+│   │   ├── workers/          # Celery tasks
+│   │   ├── db/               # engine, session factory
 │   │   ├── utils/            # framework-free helpers
 │   │   └── main.py           # application factory
 │   ├── tests/
@@ -319,7 +320,7 @@ Design notes:
 
 ## Authentication and authorisation
 
-Planned flow:
+Flow:
 
 ```
 register / login ──► access token (JWT, 15 min) + refresh token (opaque, 14 days, stored hashed)
@@ -378,14 +379,20 @@ Implemented today:
 - **No internal detail in responses.** Unhandled exceptions return a generic `INTERNAL_ERROR`; the traceback is logged server-side only.
 - **Validation errors do not echo input.** Field names and messages are returned; submitted values are not reflected.
 - **Explicit CORS.** Only configured origins receive cross-origin responses, and credentials are allowed only for those origins.
+- **Passwords:** Argon2id (memory-hard), hashed in a worker thread so the event loop is never blocked. Minimum length 12, maximum 128.
+- **Enumeration resistance:** login returns one generic error for unknown email, wrong password, locked or inactive accounts, and checks a password hash even for unknown emails so timing does not reveal which accounts exist.
+- **Account lockout:** after 5 failed logins the account locks for 15 minutes (both configurable).
+- **Token rotation with reuse detection:** every refresh issues a new token and revokes the old one. Presenting a revoked token revokes its whole family and writes an audit event.
+- **Access tokens:** HS256 JWTs with issuer, expiry, type claim and a unique id. Refresh tokens are random, shown once, and stored only as SHA-256 digests.
+- **Least privilege:** `USER`, `SUPPORT_AGENT` and `ADMIN` enforced per route. Privileged accounts cannot be created over HTTP, only by an operator through the CLI.
+- **Audit trail:** logins, failures, lockouts, reuse detection, role and activation changes are written to `audit_logs`.
 
-Designed (planned):
+Additional controls:
 
-- **Passwords:** Argon2id; refresh tokens stored hashed and rotated on use.
 - **File uploads:** extension and magic-byte validation, size limit enforced while streaming, files stored under generated names outside the web root.
-- **SSRF protection for URL ingestion:** the host is resolved and loopback, link-local, private, multicast and reserved addresses are rejected (including IPv4-mapped IPv6). Redirects are followed manually and re-validated at each hop, with a hop limit. Only HTTP and HTTPS on ports 80 and 443 are allowed.
+- **SSRF protection for URL ingestion:** the host is resolved and loopback, link-local, private, multicast and reserved addresses are rejected (including IPv4-mapped IPv6). Each request connects to the address that was validated, with the original Host header and TLS server name, so a second DNS answer cannot redirect the connection (DNS rebinding). Redirects are followed manually, each hop is validated and pinned the same way, and there is a hop limit. Only HTTP and HTTPS on ports 80 and 443 are allowed.
 - **SQL injection:** SQLAlchemy bound parameters only; no SQL is built from strings.
-- **Rate limiting:** Redis-backed, per anonymous client, authenticated user, and admin tier; returns `429` with a `RATE_LIMITED` code.
+- **Rate limiting:** Redis-backed fixed window. Anonymous registration and login are limited per IP (`RATE_LIMIT_ANONYMOUS` per minute); chat is limited per user (`RATE_LIMIT_USER`, or `RATE_LIMIT_ADMIN` for administrators). Requests over the limit get `429`. If the limit store is unreachable, these endpoints return `503` rather than running unlimited. Login is also protected by per-account lockout.
 
 ## Prompt-injection defence
 
@@ -415,28 +422,42 @@ When the model does answer, it is instructed to use only the supplied knowledge,
 
 ## API reference
 
-All versioned endpoints live under `/api/v1`. Interactive OpenAPI documentation is served at `/docs` and the schema at `/openapi.json`.
+All versioned endpoints live under `/api/v1`. Interactive OpenAPI documentation is served at `/docs` and the schema at `/openapi.json`. Every error uses the same envelope.
 
-### Implemented
+| Area | Method | Path | Access | Notes |
+|---|---|---|---|---|
+| Health | `GET` | `/health` | public | Liveness probe (unversioned) |
+| Metrics | `GET` | `/metrics` | internal | Prometheus format (unversioned) |
+| Auth | `POST` | `/auth/register` | public, IP-limited | Creates a `USER` account |
+| Auth | `POST` | `/auth/login` | public, IP-limited | Returns access and refresh tokens |
+| Auth | `POST` | `/auth/refresh` | refresh token | Rotates the refresh token |
+| Auth | `POST` | `/auth/logout` | refresh token | Always 204 |
+| Users | `GET` | `/users/me` | signed in | Current profile |
+| Users | `GET` | `/users` | `ADMIN` | Paginated |
+| Users | `PATCH` | `/users/{id}/role` | `ADMIN` | Cannot change own role |
+| Users | `PATCH` | `/users/{id}/active` | `ADMIN` | Deactivation ends sessions; cannot deactivate self |
+| Knowledge bases | `GET`, `POST` | `/knowledge-bases` | read: signed in; create: `ADMIN` | Names are unique |
+| Knowledge bases | `GET`, `PATCH`, `DELETE` | `/knowledge-bases/{id}` | read: signed in; write: `ADMIN` | Delete removes files and documents |
+| Documents | `POST` | `/knowledge-bases/{id}/documents` | `ADMIN` | Multipart upload; returns 202 and processes in the background |
+| Documents | `POST` | `/knowledge-bases/{id}/documents/url` | `ADMIN` | Public web page; SSRF-guarded; returns 202 |
+| Documents | `GET` | `/knowledge-bases/{id}/documents` | signed in | Paginated |
+| Documents | `GET` | `/knowledge-bases/{id}/documents/{doc}` | signed in | |
+| Documents | `GET` | `/knowledge-bases/{id}/documents/{doc}/status` | signed in | Status, progress, error code |
+| Documents | `DELETE` | `/knowledge-bases/{id}/documents/{doc}` | `ADMIN` | Bumps the knowledge-base version |
+| Chat | `POST` | `/chat/stream` | signed in, per-user limit | Server-sent events: `conversation`, `retrieval`, `token`, `error`, `done` |
+| Chat | `POST` | `/chat` | signed in, per-user limit | Same pipeline, returns the complete answer |
+| Conversations | `GET` | `/conversations` | owner | Paginated |
+| Conversations | `GET`, `DELETE` | `/conversations/{id}` | owner (admins can read) | Messages include citations and your rating |
+| Feedback | `POST` | `/feedback` | owner of the conversation | `helpful` or `not_helpful`; reasons only for negative ratings |
+| Tickets | `POST` | `/tickets` | owner of the conversation | Creates a ticket with an AI-written summary; falls back to a transcript excerpt |
+| Tickets | `GET` | `/tickets` | owner; staff see all | Optional `status` filter |
+| Tickets | `GET`, `PATCH` | `/tickets/{id}` | owner (read); staff (update) | Assignment and status transitions are validated |
+| Analytics | `GET` | `/analytics/overview` | `ADMIN` | Answers, unanswered, latency, feedback %, escalation rate, tokens, cost |
+| Analytics | `GET` | `/analytics/costs` | `ADMIN` | Usage and estimated cost by model |
+| Analytics | `GET` | `/analytics/top-questions` | `ADMIN` | Normalised question text with counts |
+| Analytics | `GET` | `/analytics/top-documents` | `ADMIN` | Documents by number of citations |
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/health` | none | Liveness probe; returns service status and version |
-| `GET` | `/metrics` | none | Prometheus metrics (intended for internal scraping only) |
-
-### Planned
-
-| Area | Endpoints |
-|---|---|
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
-| Users | `GET /users/me`, `GET /users`, `PATCH /users/{id}/role`, `PATCH /users/{id}/active` |
-| Knowledge bases | `POST`, `GET`, `GET /{id}`, `PATCH /{id}`, `DELETE /{id}` |
-| Documents | `POST /knowledge-bases/{id}/documents` (multipart, 202), `POST /knowledge-bases/{id}/documents/url` (202), `GET`, `GET /documents/{id}`, `GET /documents/{id}/status`, `DELETE /documents/{id}` |
-| Chat | `POST /chat/stream` (SSE), `POST /chat` (non-streaming) |
-| Conversations | `GET`, `POST`, `GET /{id}`, `DELETE /{id}` |
-| Feedback | `POST /feedback` (idempotent per user and message), `GET /feedback/summary` |
-| Tickets | `POST`, `GET`, `GET /{id}`, `PATCH /{id}` (assignment and status) |
-| Analytics | `GET /analytics/overview`, `GET /analytics/costs`, `GET /analytics/top-questions`, `GET /analytics/top-documents` |
+Operator commands (not HTTP): `python -m app.cli create-staff` and `python -m app.cli seed-demo`.
 
 ### Example calls (implemented endpoints)
 
@@ -489,7 +510,7 @@ Validation error (fields reported, submitted values not echoed):
 }
 ```
 
-Planned chat example (target contract):
+Chat example (server-sent events):
 
 ```bash
 curl -N -X POST http://localhost:8000/api/v1/chat/stream \
@@ -523,8 +544,8 @@ curl -N -X POST http://localhost:8000/api/v1/chat/stream \
   - `supportiq_http_requests_total{method, route, status}`
   - `supportiq_http_request_duration_seconds{method, route}` (histogram)
   - `supportiq_http_errors_total{code}`
-- **Labels use route templates**, such as `/api/v1/documents/{id}`, never raw paths, so cardinality stays bounded.
-- **Planned:** retrieval and LLM latency histograms, token counters, ingestion failure counters.
+- **Labels use full route templates**, such as `/api/v1/documents/{id}`, never raw paths, so cardinality stays bounded. Routes from included routers are given their full prefix.
+- **Not yet exported:** retrieval and LLM latency histograms, token counters and ingestion failure counters. Per-request timings are stored in the database (`messages` and `llm_usage`) and reported by the analytics endpoints.
 - **Extensibility.** Metrics are created in one module and call sites use those objects, so an OpenTelemetry exporter can be added without touching business code.
 
 ---
@@ -546,13 +567,12 @@ All configuration is read from environment variables (or a local `.env` file, wh
 | `REDIS_URL` | `redis://localhost:6379/0` | no | Redis connection URL |
 | `REQUEST_ID_HEADER` | `X-Request-ID` | no | Header used for request correlation |
 
-Planned settings (retrieval, rate limits, LLM and embedding providers) are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
 ## Local setup
 
-**Requirements:** Python 3.12 or newer. PostgreSQL 16 with pgvector and Redis are needed once the database phases land.
+**Requirements:** Python 3.12 or newer and PostgreSQL 16. pgvector is needed for the knowledge-base tables, and Redis for caching and rate limiting; neither is required for the authentication endpoints.
 
 ```bash
 # 1. Clone and enter the backend
@@ -566,10 +586,16 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 # 3. Install dependencies (runtime + test + lint)
 pip install -r requirements-dev.txt
 
-# 4. Provide configuration
-cp ../.env.example .env              # then set JWT_SECRET in backend/.env
+# 4. Provide configuration (set JWT_SECRET and DATABASE_URL in backend/.env)
+cp ../.env.example .env
 
-# 5. Run the API
+# 5. Create the database schema
+alembic upgrade head
+
+# 6. Create the first administrator (the HTTP API only creates customers)
+python -m app.cli create-staff --email admin@example.com --name "Admin" --role ADMIN
+
+# 7. Run the API
 uvicorn app.main:create_app --factory --reload --port 8000
 ```
 
@@ -585,13 +611,18 @@ Then open:
 
 ## Docker setup
 
-Planned: a multi-stage backend Dockerfile, a worker image sharing the same code, a frontend image, and a `docker-compose.yml` running PostgreSQL (pgvector), Redis, the API, the worker and the frontend, so the whole stack starts with one command:
+`docker-compose.yml` starts the whole stack: PostgreSQL 16 with pgvector, Redis, the API (which applies migrations on start), a Celery worker, and the frontend behind nginx, which also proxies `/api`.
 
 ```bash
+cp .env.example .env          # set JWT_SECRET, POSTGRES_PASSWORD, and AI keys
 docker compose up --build
+docker compose exec backend python -m app.cli create-staff --email admin@example.com --name Admin --role ADMIN
+docker compose exec backend python -m app.cli seed-demo --admin-email admin@example.com --admin-name Admin
 ```
 
-This is not yet available in the repository.
+Then open `http://localhost:8080`. The API is on `http://localhost:8000`, with docs at `/docs`.
+
+The Dockerfiles and compose file are written but have not been run here, because Docker was not available in the development environment. Treat the first `docker compose up` as the verification step.
 
 ---
 
@@ -599,10 +630,12 @@ This is not yet available in the repository.
 
 ```bash
 cd backend
-pytest -q
+TEST_DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/supportiq_test pytest -q
 ```
 
-Current suite: **21 tests, all passing**.
+`TEST_DATABASE_URL` must point to a database whose name ends in `_test`: the suite drops and rebuilds its schema from the Alembic migrations. Without it the database tests are skipped and the rest still run.
+
+Current suite: **219 tests passing, 2 skipped** (the skips need the pgvector extension). Database tests run against PostgreSQL.
 
 | Area | What is covered |
 |---|---|
@@ -617,7 +650,9 @@ Testing approach:
 
 - The app is built per test with explicit settings, so no environment variables or external services are needed.
 - Requests go through httpx's ASGI transport, which exercises the real middleware and exception stack.
-- Planned: LLM and embedding providers will be replaced by deterministic fakes in tests, so the suite never calls paid APIs. Database tests will run against a real PostgreSQL with pgvector, because mocking the database would not validate pgvector queries or migrations.
+- LLM and embedding providers are replaced by fakes or HTTP mock transports, so the suite never calls a paid API.
+- Database tests run against a real PostgreSQL. They drop and rebuild the schema by running the actual Alembic migrations, then check that the models and migrations agree and that the migration reverses cleanly. They need `TEST_DATABASE_URL` pointing at a database whose name ends in `_test`; without it they are skipped.
+- The knowledge-base tables that use pgvector will be tested once the pgvector extension is available to the test database.
 
 Lint:
 
@@ -668,8 +703,3 @@ _Screenshots will be added once the frontend is implemented._
 - **Security.** Refresh-token family revocation on reuse detection, per-tenant isolation of knowledge bases, and a formal prompt-injection test corpus.
 - **Product.** Agent-assisted replies with human approval, multilingual retrieval, and a feedback loop that turns negative ratings into knowledge-base review tasks.
 
----
-
-## License
-
-Not yet specified. Add a `LICENSE` file before publishing if the code should be reusable.

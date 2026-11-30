@@ -81,3 +81,8 @@ class ServiceUnavailableError(AppError):
     status_code = 503
     code = "SERVICE_UNAVAILABLE"
     message = "A dependent service is temporarily unavailable"
+
+
+class ProviderUnavailableError(ServiceUnavailableError):
+    code = "PROVIDER_UNAVAILABLE"
+    message = "The AI provider is temporarily unavailable. Please try again"

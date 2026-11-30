@@ -75,6 +75,7 @@ class RequestContextMiddleware:
                         "status": status_code,
                         "latency_ms": round(elapsed * 1000, 2),
                         "error_code": state.get("error_code"),
+                        "user_id": state.get("user_id"),
                     }
                 },
             )
@@ -82,10 +83,19 @@ class RequestContextMiddleware:
 
 
 def _route_template(scope: Scope) -> str:
-    """Return the matched route template (e.g. `/api/v1/documents/{id}`) so metric
-    labels stay low-cardinality. FastAPI stores the matched route on the scope;
-    unmatched requests (404s) share one label."""
+    """Return the full route template (e.g. `/api/v1/documents/{id}`) so metric labels stay
+    low-cardinality. Routes from included routers only know their path relative to the
+    router prefix, so the prefix is recovered by matching the route's own regex against the
+    request path. Unmatched requests (404s) share one label."""
     route = scope.get("route")
     if route is None:
         return "unmatched"
-    return str(getattr(route, "path", route))
+    relative = str(getattr(route, "path_format", None) or getattr(route, "path", route))
+    regex = getattr(route, "path_regex", None)
+    actual = str(scope.get("path", ""))
+    if regex is None:
+        return relative
+    for index, char in enumerate(actual):
+        if char == "/" and regex.fullmatch(actual[index:]):
+            return actual[:index] + relative
+    return relative

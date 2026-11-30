@@ -204,23 +204,23 @@ All configuration is in `app/core/config.py` as a `Settings` object read from en
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Architecture + repository setup, config, errors, logging, request ids, health | **[done]** |
-| 2 | Database models + Alembic | planned |
-| 3 | Authentication (register/login/refresh/logout, RBAC) | planned |
-| 4 | Knowledge-base / document APIs | planned |
-| 5 | Ingestion worker (Celery) | planned |
-| 6 | Embeddings + pgvector | planned |
-| 7 | RAG retrieval | planned |
-| 8 | LLM provider abstraction | planned |
-| 9 | Streaming chat (SSE) | planned |
-| 10 | Conversation memory | planned |
-| 11 | Feedback + escalation | planned |
-| 12 | Redis caching + rate limiting | planned |
-| 13 | Analytics | planned |
-| 14 | React frontend | planned |
+| 2 | Database models + Alembic | done (verified) |
+| 3 | Authentication (register/login/refresh/logout, RBAC) | done (verified) |
+| 4 | Knowledge-base / document APIs | done (verified) |
+| 5 | Ingestion worker (Celery) | done (inline verified; Celery not run) |
+| 6 | Embeddings + pgvector | done (pgvector store verified only with the extension installed) |
+| 7 | RAG retrieval | done (verified) |
+| 8 | LLM provider abstraction | done (verified with mock transports) |
+| 9 | Streaming chat (SSE) | done (verified) |
+| 10 | Conversation memory | done (verified) |
+| 11 | Feedback + escalation | done (verified) |
+| 12 | Redis caching + rate limiting | done (verified with an in-process Redis-compatible store) |
+| 13 | Analytics | done (verified) |
+| 14 | React frontend | written, not built in this environment |
 | 15 | Testing hardening | planned |
-| 16 | Docker / docker compose | planned |
+| 16 | Docker / docker compose | written, not run in this environment |
 | 17 | Security review | planned |
 | 18 | Performance | planned |
-| 19 | README + seed data | planned |
+| 19 | README + seed data | done (seed verified) |
 
 Environment note: Phases 2, 5–7, and 16 need PostgreSQL with pgvector and Redis. Those services are not installed on the current development machine, and Docker is not available, so those phases can only be verified after the services are running locally or in CI.

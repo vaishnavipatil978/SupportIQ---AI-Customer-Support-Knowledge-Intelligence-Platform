@@ -1,1 +1,1 @@
-"""Pydantic v2 request and response schemas (Phase 2+)."""
+"""Request and response schemas. ORM objects are never returned directly."""

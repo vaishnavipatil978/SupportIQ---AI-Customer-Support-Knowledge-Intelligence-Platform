@@ -1,1 +1,1 @@
-"""Data-access layer; the only layer that issues queries (Phase 2+)."""
+"""Data-access layer. Repositories are the only place queries are written."""
