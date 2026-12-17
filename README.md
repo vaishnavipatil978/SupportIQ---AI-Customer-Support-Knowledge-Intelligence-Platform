@@ -61,37 +61,6 @@ SupportIQ addresses this by:
 | Analytics | Usage, latency, token and cost metrics; top questions; most-retrieved documents |
 | Platform | JWT authentication with refresh rotation, role-based access (`USER`, `SUPPORT_AGENT`, `ADMIN`), rate limiting, audit logs |
 
-## Implementation status
-
-Verification key: **verified** means the behaviour is covered by tests that run in this repository. **Written, not run here** means the code is complete but the development environment could not run it (for example Docker or Node.js dependencies). Those parts need a first run before they are relied on.
-
-| Component | Status | Notes |
-|---|---|---|
-| FastAPI application factory | **Verified** | `create_app()` accepts explicit settings, which keeps tests independent of the environment |
-| Configuration | **Verified** | Environment-only settings; secrets required at startup; schema/config consistency checked at startup |
-| Structured JSON logging | **Verified** | Request and user correlation via `contextvars` |
-| Request IDs, error envelope, CORS, metrics | **Verified** | Stable error codes; low-cardinality route labels |
-| PostgreSQL models and Alembic migrations | **Verified** | `alembic check` reports no drift; migrations reverse cleanly |
-| Authentication and RBAC | **Verified** | Argon2id, rotating refresh tokens with reuse detection, lockout, roles, audit trail |
-| Knowledge bases and document APIs | **Verified** | CRUD, role rules, upload validation, URL ingestion with SSRF guard, status polling |
-| Document loaders and chunking | **Verified** | PDF, DOCX, TXT, Markdown, HTML; heading- and page-aware chunks with metadata |
-| Ingestion pipeline | **Verified** (inline mode and Celery task wiring); **written, not run** (live broker) | Celery task registration, delivery settings and job execution are tested in synchronous mode; no Redis broker has been run |
-| Embeddings | **Verified** (wire formats, batching, dimension checks) | Real provider calls are not made in tests |
-| pgvector chunk store and HNSW index | **Written; verified only when pgvector is installed** | Tests skip with a reason when the extension is absent |
-| Retrieval, reranking, context budget | **Verified** | Vector store interface; the in-memory store is used in most tests |
-| Prompt-injection defence | **Verified** | Channel separation, delimiter neutralisation, screening of retrieved chunks before prompting |
-| Grounding and confidence | **Verified** | Evidence-based HIGH / MEDIUM / LOW; citations only from retrieved sources |
-| Streaming chat (SSE) | **Verified** | Ordered events, persistence, partial answers stored on disconnect |
-| Conversation memory | **Verified** | History window, follow-up query expansion, ownership checks |
-| Feedback and escalation | **Verified** | One rating per user per answer; tickets with summary, transitions and assignment rules |
-| Redis answer cache | **Verified** (in-process Redis-compatible store) | Keyed on knowledge-base version; degrades gracefully if Redis is down |
-| Rate limiting | **Verified** (in-process Redis-compatible store) | Per IP on auth endpoints, per user on chat; fails closed when the store is unreachable |
-| Analytics | **Verified** | Overview, cost by model, top questions, most-cited documents |
-| Demo seed data | **Verified** | Seven ShopSphere documents; loading is idempotent |
-| React frontend | **Written, not built here** | Dependencies were not installed in this environment, so `tsc` and `vite build` have not run |
-| Dockerfiles and docker compose | **Written, not run here** | Docker is not available in the development environment |
-| Pinned URL fetching | **Verified** | Connections go to the validated address; redirect hops are re-validated and pinned |
-
 ---
 
 ## Architecture
